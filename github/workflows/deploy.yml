@@ -1,0 +1,183 @@
+name: Golden Template CI/CD
+
+
+on:
+  push:
+    branches:
+      - main
+
+
+jobs:
+
+  build-test-deploy:
+
+    runs-on: ubuntu-latest
+
+
+    steps:
+
+    # --------------------------
+    # Checkout Code
+    # --------------------------
+
+    - name: Checkout repository
+      uses: actions/checkout@v4
+
+
+
+    # --------------------------
+    # Python Setup
+    # --------------------------
+
+    - name: Setup Python
+      uses: actions/setup-python@v5
+
+      with:
+        python-version: "3.12"
+
+
+
+    # --------------------------
+    # Install Dependencies
+    # --------------------------
+
+    - name: Install dependencies
+      run: |
+
+        pip install -r requirements.txt
+        pip install pytest pyyaml
+
+
+
+    # --------------------------
+    # Run Tests
+    # --------------------------
+
+    - name: Run Unit Tests
+      run: |
+
+        pytest
+
+
+
+    # --------------------------
+    # Validate Kubernetes YAML
+    # --------------------------
+
+    - name: Validate Kubernetes YAML
+
+      run: |
+
+        python - <<EOF
+
+        import yaml
+
+        files=[
+        "deployment.yaml",
+        "service.yaml"
+        ]
+
+        for file in files:
+            with open(file) as f:
+                yaml.safe_load(f)
+
+            print(file,"valid")
+
+        EOF
+
+
+
+    # --------------------------
+    # Azure Login
+    # --------------------------
+
+    - name: Login Azure
+
+      uses: azure/login@v2
+
+      with:
+
+        creds: |
+
+          {
+          "clientId": "${{ secrets.AZURE_CLIENT_ID }}",
+          "clientSecret": "${{ secrets.AZURE_CLIENT_SECRET }}",
+          "subscriptionId": "${{ secrets.AZURE_SUBSCRIPTION_ID }}",
+          "tenantId": "${{ secrets.AZURE_TENANT_ID }}"
+          }
+
+
+
+    # --------------------------
+    # Login ACR
+    # --------------------------
+
+    - name: Login Azure Container Registry
+
+      run: |
+
+        az acr login \
+        --name ${{ secrets.ACR_NAME }}
+
+
+
+    # --------------------------
+    # Build Docker Image
+    # --------------------------
+
+    - name: Build Docker Image
+
+      run: |
+
+
+        docker build \
+        -t ${{ secrets.ACR_NAME }}.azurecr.io/golden-template:${{ github.sha }} .
+
+
+
+    # --------------------------
+    # Push Image
+    # --------------------------
+
+    - name: Push Image
+
+      run: |
+
+
+        docker push \
+        ${{ secrets.ACR_NAME }}.azurecr.io/golden-template:${{ github.sha }}
+
+
+
+
+    # --------------------------
+    # AKS Login
+    # --------------------------
+
+    - name: Configure AKS
+
+      run: |
+
+
+        az aks get-credentials \
+        --resource-group ${{ secrets.RESOURCE_GROUP }} \
+        --name ${{ secrets.AKS_NAME }} \
+        --overwrite-existing
+
+
+
+
+    # --------------------------
+    # Deploy
+    # --------------------------
+
+    - name: Deploy Application
+
+      run: |
+
+
+        kubectl set image deployment/golden-api \
+        api=${{ secrets.ACR_NAME }}.azurecr.io/golden-template:${{ github.sha }}
+
+
+        kubectl rollout status deployment/golden-api

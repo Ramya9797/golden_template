@@ -1,0 +1,37 @@
+apiVersion: apps/v1
+
+kind: Deployment
+
+metadata:
+
+  name: golden-api
+
+spec:
+
+  replicas: 2
+
+  selector:
+
+    matchLabels:
+
+      app: golden
+
+  template:
+
+    metadata:
+
+      labels:
+
+        app: golden
+
+    spec:
+
+      containers:
+
+      - name: golden-api
+
+        image: goldenregistry123.azurecr.io/golden-template:v1
+
+        ports:
+
+        - containerPort: 8000
